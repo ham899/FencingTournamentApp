@@ -1,7 +1,6 @@
 import datetime as dt
 
 from dataclasses import dataclass, field, InitVar
-from math import floor
 from zoneinfo import ZoneInfo
 
 import validation
@@ -1052,9 +1051,10 @@ class Tournament:
         """
         Validate that the configured stages support a conservative participant count.
 
-        Start with the validated initial entry count and follow the configured stage sequence. 
-        Estimate the maximum poule eliminations by rounding the cut count downward, 
-        without relying on ties to preserve additional entries.
+        Start with the validated initial entry count and follow the configured stage sequence.
+        For each poule stage, 
+        estimate the maximum number of eliminations by counting the percentile ranks at or below the cutoff, 
+        assuming all entries rank distinctly.
 
         For stopped DE stages, 
         calculate the number of entries reaching the stopping round from the estimated bracket size.
@@ -1079,10 +1079,20 @@ class Tournament:
                     f'Stage {stage_number} requires at least 2 entries in {location}'
                     f', but the conservative estimate leaves {remaining_entries}'
                 )
-        
+
             if isinstance(stage_config, PouleConfig):
                 cut_value = self._get_post_stage_cut_value(stage_index)
-                remaining_entries -= floor(remaining_entries * cut_value)
+
+                # Distinct ranks give the maximum number of eliminations
+                num_eliminated = 0
+                for rank_from_bottom in range(1, remaining_entries + 1):
+                    percentile = rank_from_bottom / remaining_entries
+
+                    if percentile > cut_value:
+                        break
+                    num_eliminated += 1
+
+                remaining_entries -= num_eliminated
                 continue
 
             if stage_config.has_third_place_match and remaining_entries < 4:
@@ -1096,7 +1106,7 @@ class Tournament:
                     f'Stage {stage_number} requires at least 6 entries for a consolation bracket in {location}'
                     f', but the conservative estimate leaves {remaining_entries}'
                 )
-            
+
             stop_at_round = stage_config.stop_at_round
 
             if stop_at_round is not None:
@@ -1108,5 +1118,5 @@ class Tournament:
                         f'The conservative estimate of {remaining_entries} entries produces {num_rounds} rounds, '
                         f'and the stopping round must be between round 2 and the penultimate round'
                     )
-                
+
                 remaining_entries = 2 ** (num_rounds - stop_at_round + 1)
