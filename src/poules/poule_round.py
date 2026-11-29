@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+from random import Random
 
 import validation
 
@@ -14,8 +15,9 @@ class PouleRound:
     """
     Represent a round in a poule stage.
 
-    A poule round distributes each entry into exactly one poule using snake seeding,
-    and coordinates match access and result calculation across those poules.
+    A poule round uses snake seeding to assign entries to balanced poules.
+    Within each poule, entries are shuffled to assign the numbered slots used by the bout schedule. 
+    The round coordinates match access and result calculation across its poules.
 
     Attributes
     ----------
@@ -30,6 +32,10 @@ class PouleRound:
         The supplied order is preserved.
     score_to_win : int, default=5
         The target score and maximum permitted recorded score for either entry.
+    random_seed : int | None, default=None
+        A non-negative seed combined with the round number to shuffle the numbered slots within each poule. 
+        With the same seed, round number, and input entry order, slot assignments are reproducible. 
+        If None, a fresh draw is made when the round is created.
     poules : tuple[Poule, ...]
         The generated poules in poule-number order.
     """
@@ -38,6 +44,7 @@ class PouleRound:
     entries: tuple[TournamentEntry, ...]
 
     score_to_win: int = field(default=5, kw_only=True)
+    random_seed: int | None = field(default=None, kw_only=True)
     poules: tuple[Poule, ...] = field(init=False)
 
 
@@ -52,11 +59,13 @@ class PouleRound:
         Raises
         ------
         TypeError
-            If `round_number`, `stage_number`, or `score_to_win` is not an integer,
-            if `entries` is not a tuple, or if an item is not a `TournamentEntry`.
+            If `round_number`, `stage_number`, or `score_to_win` is not an integer, 
+            if `random_seed` is neither an integer nor ``None``, if `entries` is not a tuple, 
+            or if an item is not a `TournamentEntry`.
         ValueError
             If `round_number`, `stage_number`, or `score_to_win` is not positive,
-            if fewer than two entries are provided, if the entries do not share a tournament ID, 
+            if `random_seed` is negative, if fewer than two entries are provided, 
+            if the entries do not share a tournament ID and weapon, 
             or if an entry ID or fencer ID occurs more than once.
         """
         location = self.__class__.__name__
@@ -64,6 +73,7 @@ class PouleRound:
         validation.validate_positive_int(self.stage_number, 'Stage number', location)
         validation.validate_positive_int(self.round_number, 'Round number', location)
         validation.validate_positive_int(self.score_to_win, 'Score to win', location)
+        validation.validate_optional_non_negative_int(self.random_seed, 'Random seed', location)
 
         self.poules = self._generate_poules(self.entries)
 
@@ -374,31 +384,19 @@ class PouleRound:
 
 
     # --- Result Calculation Methods ---
-    def calculate_results(self, random_seed: int | None = None) -> PouleRoundResults:
+    def calculate_results(self) -> PouleRoundResults:
         """
-        Calculate and return a snapshot of the poule round's current results.
+        Calculate a snapshot of the current results across all poules in the round.
 
-        The matches in each poule remain the source of truth. 
-        Complete ranking ties are shuffled using `random_seed`.
-
-        Parameters
-        ----------
-        random_seed : int | None, optional
-            The seed used to order ranking ties. 
+        Use the round's stored seed to order exact ranking ties. 
+        If the seed is None, tied entries may appear in a different order on each call.
 
         Returns
         -------
         PouleRoundResults
-            A newly calculated snapshot of the results across all poules in the round.
-
-        Raises
-        ------
-        TypeError
-            If ``random_seed`` is neither an integer nor `None`.
-        ValueError
-            If ``random_seed`` is negative.
+            The current results across all poules in the round.
         """
-        return PouleRoundResults(self.poules, random_seed)
+        return PouleRoundResults(self.poules, self.random_seed)
 
 
     # --- Creation Helper Methods ---
@@ -519,10 +517,10 @@ class PouleRound:
 
     def _generate_poules(self, entries: tuple[TournamentEntry, ...], max_poule_size: int = 7) -> tuple[Poule, ...]:
         """
-        Validate the entries and generate balanced poules using snake seeding.
+        Generate balanced poules with shuffled bout-schedule slots.
 
-        The supplied entry order defines the round seeds, with the highest-ranked entry first. 
-        Entries are not sorted by this method.
+        Use the supplied round-seed order to assign entries to poules by snake seeding. 
+        Shuffle the entries within each assigned poule before constructing its bout schedule. 
         Each generated poule receives this round's round number, stage number, and score to win.
 
         Parameters
@@ -544,12 +542,12 @@ class PouleRound:
             or if `max_poule_size` is not an integer.
         ValueError
             If fewer than two entries are provided, if the entries do not share a tournament ID, 
-            if an entry ID or fencer ID occurs more than once, if `max_poule_size` is less than 3, 
-            or if no official bout order exists for a generated poule size.
+            if the entries do not share a weapon, if an entry ID or fencer ID occurs more than once, 
+            if `max_poule_size` is less than 3, or if no official bout order exists for a generated poule size.
         RuntimeError
             If a generated poule has an unexpected number of matches.
         """
-        class_location, method_location = 'PouleRound', '_generate_poules'
+        class_location, method_location = self.__class__.__name__, '_generate_poules'
         self._validate_entries(entries, method_location)
         validation.validate_int_at_least(max_poule_size, 3, 'max_poule_size', class_location, method_location)
 
@@ -560,13 +558,21 @@ class PouleRound:
 
         entries_by_poule = self._assign_entries_to_poules(entries, poule_sizes)
 
+        if self.random_seed is None:
+            rng = Random()
+        else:
+            rng = Random(f'{self.random_seed}:{self.round_number}')
+
         for poule_number, poule_entries in enumerate(entries_by_poule, start=1):
+            shuffled_entries: list[TournamentEntry] = list(poule_entries)
+            rng.shuffle(shuffled_entries)
+
             poules.append(
                 Poule(
                     poule_number=poule_number,
                     round_number=self.round_number,
                     stage_number=self.stage_number,
-                    entries=poule_entries,
+                    entries=tuple(shuffled_entries),
                     score_to_win=self.score_to_win
                 )
             )

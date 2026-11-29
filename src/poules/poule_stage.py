@@ -44,7 +44,8 @@ class PouleStage(TournamentStage):
         Must be in [0.0, 1.0) and low enough to guarantee at least two advancing entries. 
         Ties are preserved. None is normalized to 0.0, which applies no cut. Keyword-only.
     random_seed : int | None, default=None
-        A nonnegative seed for ordering complete ranking ties.
+        A non-negative seed for ordering exact ties in round and stage results and 
+        shuffling bout-schedule slots within each poule.
         If None, a seed is generated and stored during initialization. Keyword-only.
 
     Attributes
@@ -64,7 +65,7 @@ class PouleStage(TournamentStage):
         The normalized percentile-rank cutoff.
         Applied only when the entire stage is complete.
     random_seed : int
-        The seed used to order complete ranking ties.
+        The seed used for ranking tie order and passed to each round when created.
     poule_rounds : list[PouleRound]
         The rounds created so far, in round-number order.
         Initially contains only round 1.
@@ -454,7 +455,8 @@ class PouleStage(TournamentStage):
             round_number=next_round_index + 1,
             stage_number=self.stage_number,
             entries=self._current_ranked_entries(),
-            score_to_win=self._get_round_score_to_win(next_round_index)
+            score_to_win=self._get_round_score_to_win(next_round_index),
+            random_seed=self.random_seed
         )
 
         self.poule_rounds.append(next_round)
@@ -506,7 +508,8 @@ class PouleStage(TournamentStage):
             round_number=1,
             stage_number=self.stage_number,
             entries=entries,
-            score_to_win=self._get_round_score_to_win(0)
+            score_to_win=self._get_round_score_to_win(0),
+            random_seed=self.random_seed
         )
 
 
