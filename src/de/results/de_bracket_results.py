@@ -340,32 +340,43 @@ class DEBracketResults:
 
     def _apply_third_place_result(self, bracket: DEBracket, entry_states_by_id: dict[int, _DEEntryResultState]) -> None:
         """
-        Override bracket places using the optional third-place matchup.
+        Apply the bracket's third-place rules to the entry result states.
 
-        Do nothing when the third-place matchup is disabled.
-        Otherwise, clear any places assigned to its current participants.
-        If the matchup is complete, assign its winner third place and its loser fourth place.
+        If a third-place matchup exists and is incomplete, 
+        set ``place`` to ``None`` for each participant already assigned to the matchup. 
+        If the matchup is complete, set the winner's place to 3 and the loser's to 4.
 
-        Participation status and furthest bracket round reached are unchanged.
+        Without a third-place matchup, 
+        award third place to each semifinal loser as their semifinal is decided. 
+        The first confirmed loser receives third immediately, 
+        and the second shares third once their result is known. 
+        This rule applies only to brackets with at least four entries and no configured stop round.
 
         Parameters
         ----------
         bracket : DEBracket
-            The bracket containing the optional third-place matchup.
+            The bracket supplying the matchup or semifinal results.
         entry_states_by_id : dict[int, _DEEntryResultState]
-            The mutable result states keyed by tournament entry ID.
+            Mutable result states keyed by tournament entry ID.
+            The method updates the applicable entries' ``place`` fields directly.
         """
         third_place_matchup = bracket.third_place_matchup
 
-        # Do nothing when the third-place matchup is disabled
         if third_place_matchup is None:
+            if bracket.has_stop_round() or bracket.num_entries < 4:
+                return
+
+            # Award third to each confirmed semifinal loser
+            for loser in bracket.rounds[-2].get_round_losers():
+                entry_states_by_id[loser.id].place = 3
+
             return
-        
+
         # Exact places remain unknown until the third-place matchup is complete
         for entry in (third_place_matchup.entry1, third_place_matchup.entry2):
             if entry is not None:
                 entry_states_by_id[entry.id].place = None
-            
+
         # Override seed-based placement with the deciding matchup's result
         if third_place_matchup.is_complete():
             entry_states_by_id[third_place_matchup.winner.id].place = 3
