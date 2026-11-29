@@ -5,7 +5,7 @@ import validation
 from de.de_bracket_role import DEBracketRole
 from de.de_matchup import DEMatchup
 from de.de_round import DERound
-from entities import TournamentEntry
+from entities import TournamentEntry, Weapon
 from matches.de_match import DEMatch
 
 
@@ -100,7 +100,7 @@ class DEBracket:
             stopping and third place are both enabled, fewer than four entries are supplied with third place enabled, 
             or if construction encounters an invalid value.
         """
-        location = 'DEBracket'
+        location = self.__class__.__name__
 
         validation.validate_positive_int(self.stage_number, 'Stage number', location)
         validation.validate_positive_int(self.score_to_win, 'Score to win', location)
@@ -136,7 +136,7 @@ class DEBracket:
     def tournament_id(self) -> int:
         """Return the tournament ID shared by the first round's matchups."""
         return self.first_round.tournament_id
-    
+
     @property
     def stop_at_round_index(self) -> int:
         """
@@ -192,7 +192,7 @@ class DEBracket:
             If this bracket does not have a stopping round.
         """
         return len(self.qualified_entries)
-    
+
     @property
     def advancing_entries(self) -> tuple[TournamentEntry, ...]:
         """
@@ -291,7 +291,7 @@ class DEBracket:
         """
         index = self.current_round_index
         return None if index is None else index + 1
-    
+
     @property
     def current_round(self) -> DERound | None:
         """
@@ -312,7 +312,7 @@ class DEBracket:
         """
         index = self.current_round_index
         return None if index is None else self.rounds[index].size
-    
+
     @property
     def current_round_name(self) -> str | None:
         """
@@ -322,7 +322,7 @@ class DEBracket:
         """
         index = self.current_round_index
         return None if index is None else self.rounds[index].round_name
-    
+
     @property
     def first_round(self) -> DERound:
         """Return the opening round containing the bracket's original entrants."""
@@ -338,7 +338,7 @@ class DEBracket:
         Those positions are left empty to create first-round byes.
         """
         return DERound.generate_tree_bracket_level(depth=self.num_rounds)
-    
+
     @property
     def entries(self) -> tuple[TournamentEntry, ...]:
         """
@@ -349,7 +349,7 @@ class DEBracket:
         Empty positions are omitted.
         """
         return self.first_round.entries
-    
+
     @property
     def winner(self) -> TournamentEntry | None:
         """
@@ -372,7 +372,7 @@ class DEBracket:
     # --- Equality ---
     def __eq__(self, other: object) -> bool:
         """
-        Return whether ``other`` represents the same tournament bracket.
+        Return whether `other` represents the same tournament bracket.
 
         Equality is based on tournament ID, stage number, and bracket role.
         Entrants, round contents, and recorded results are not considered.
@@ -385,7 +385,7 @@ class DEBracket:
         Returns
         -------
         bool
-            ``True`` if ``other`` is a ``DEBracket`` with the same tournament ID, stage number, and bracket role; 
+            ``True`` if `other` is a `DEBracket` with the same tournament ID, stage number, and bracket role; 
             otherwise, ``False``.
         """
         if not isinstance(other, DEBracket):
@@ -452,7 +452,7 @@ class DEBracket:
         Raises
         ------
         TypeError
-            If ``entry`` is not a ``TournamentEntry``.
+            If `entry` is not a `TournamentEntry`.
         """
         return self.first_round.has_entry(entry)
 
@@ -1796,38 +1796,53 @@ class DEBracket:
         Raises
         ------
         TypeError
-            If ``ordered_entries`` is not a tuple or an item is not a ``TournamentEntry``.
+            If `ordered_entries` is not a tuple or an item is not a `TournamentEntry`.
         ValueError
             If fewer than two entries are supplied, an entry ID or fencer ID appears more than once, 
-            or the entries have different tournament IDs.
+            or the entries have different tournament IDs or weapons.
         """
+        class_name: str = self.__class__.__name__
+
         if not isinstance(ordered_entries, tuple):
-            raise TypeError(f'Seed ordered entries must be a tuple in DEBracket - got {type(ordered_entries).__name__}')
-        
+            raise TypeError(f'Seed ordered entries must be a tuple in {class_name} - got {type(ordered_entries).__name__}')
+
         if len(ordered_entries) < 2:
-            raise ValueError(f'DEBracket requires at least two entries - got {len(ordered_entries)}')
-        
+            raise ValueError(f'{class_name} requires at least two entries - got {len(ordered_entries)}')
+
+        tournament_id: int | None = None
+        weapon: Weapon | None = None
         seen_entry_ids: set[int] = set()
         seen_fencer_ids: set[int] = set()
-        
+
         for i, entry in enumerate(ordered_entries):
             if not isinstance(entry, TournamentEntry):
                 raise TypeError(
-                    f'Entry at index {i} in seed_ordered_entries must be a TournamentEntry in DEBracket - got {type(entry).__name__}'
+                    f'Entry at index {i} in seed_ordered_entries must be a TournamentEntry in {class_name} - got {type(entry).__name__}'
                 )
-            
+
             if entry.id in seen_entry_ids:
-                raise ValueError(f'Entry ID {entry.id} at index {i} in seed_ordered_entries has already appeared in DEBracket')
-            
-            if i == 0:
-                tournament_id: int = entry.tournament_id
+                raise ValueError(
+                    f'Entry ID {entry.id} at index {i} in seed_ordered_entries has already appeared in {class_name}'
+                )
+
+            if tournament_id is None:
+                tournament_id = entry.tournament_id
 
             if entry.tournament_id != tournament_id:
                 raise ValueError(
                     f'Entry ID {entry.id} at index {i} in seed_ordered_entries must have '
-                    f'tournament ID {tournament_id} in DEBracket - got {entry.tournament_id}'
+                    f'shared tournament ID {tournament_id} in {class_name} - got {entry.tournament_id}'
                 )
-            
+
+            if weapon is None:
+                weapon = entry.weapon
+
+            if entry.weapon != weapon:
+                raise ValueError(
+                    f'Entry ID {entry.id} at index {i} in seed_ordered_entries must have '
+                    f'shared weapon {weapon.value} in {class_name} - got {entry.weapon.value}'
+                )
+
             if entry.fencer.id in seen_fencer_ids:
                 raise ValueError(f'Fencer {entry.fencer.id} appears more than once in seed_ordered_entries')
 
@@ -1854,14 +1869,14 @@ class DEBracket:
         Raises
         ------
         TypeError
-            If ``location`` is not a string, when ``stop_at_round`` is provided, 
-            either ``num_entries`` or ``stop_at_round`` is not an integer.
+            If `location` is not a string, when `stop_at_round` is provided, 
+            either `num_entries` or `stop_at_round` is not an integer.
         ValueError
-            If ``stop_at_round`` is provided and fewer than two entries are supplied or 
+            If `stop_at_round` is provided and fewer than two entries are supplied or 
             the stop round is outside its permitted range.
         """
         method_name = '_validate_stop_at_round'
-        validation.validate_string(location, 'location', 'DEBracket', method_name)
+        validation.validate_string(location, 'location', self.__class__.__name__, method_name)
 
         if stop_at_round is None:
             return
@@ -1877,14 +1892,15 @@ class DEBracket:
         Raises
         ------
         TypeError
-            If ``has_third_place_match`` is not a boolean, if ``num_entries`` is not an integer, 
-            or if ``location`` is not a string.
+            If `has_third_place_match` is not a boolean, if `num_entries` is not an integer, 
+            or if `location` is not a string.
         ValueError
-            If ``num_entries`` is not positive, 
-            or if there are fewer than four entries when ``has_third_place_match`` is True.
+            If `num_entries` is not positive, 
+            or if there are fewer than four entries when `has_third_place_match` is True.
         """
-        validation.validate_string(location, 'location', 'DEBracket', '_validate_has_third_place_match')
-        validation.validate_positive_int(num_entries, 'num_entries', 'DEBracket', '_validate_has_third_place_match')
+        method_name = '_validate_has_third_place_match'
+        validation.validate_string(location, 'location', self.__class__.__name__, method_name)
+        validation.validate_positive_int(num_entries, 'num_entries', self.__class__.__name__, method_name)
 
         if type(has_third_place_match) is not bool:
             raise TypeError(

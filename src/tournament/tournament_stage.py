@@ -4,7 +4,7 @@ from abc import ABC, abstractmethod
 
 import validation
 
-from entities import SeededEntry, TournamentEntry
+from entities import SeededEntry, TournamentEntry, Weapon
 from tournament.results.stage import StageResults
 
 
@@ -137,7 +137,8 @@ class TournamentStage(ABC):
             its entry is not a TournamentEntry, or a seed is not an integer.
         ValueError
             If fewer than two entries are supplied, entries do not share a tournament ID, 
-            an entry or fencer ID is repeated, or seeds are duplicated or outside the range from 1 through the number of entries.
+            entries do not share a weapon, an entry or fencer ID is repeated, 
+            or seeds are duplicated or outside the range from 1 through the number of entries.
         """
         if not isinstance(seeded_entries, tuple):
             raise TypeError(f'Seeded entries must be a tuple in {location}')
@@ -146,6 +147,7 @@ class TournamentStage(ABC):
             raise ValueError(f'At least two seeded entries are required in {location}')
 
         tournament_id: int | None = None
+        weapon: Weapon | None = None
         entry_ids: set[int] = set()
         fencer_ids: set[int] = set()
         seeds: set[int] = set()
@@ -162,9 +164,13 @@ class TournamentStage(ABC):
 
             if tournament_id is None:
                 tournament_id = entry.tournament_id
-
             elif entry.tournament_id != tournament_id:
                 raise ValueError(f'Entries must share a tournament ID in {location}')
+
+            if weapon is None:
+                weapon = entry.weapon
+            elif entry.weapon != weapon:
+                raise ValueError(f'Entries must share a weapon in {location}')
 
             if entry.id in entry_ids:
                 raise ValueError(f'Entry ID {entry.id} is duplicated in {location}')

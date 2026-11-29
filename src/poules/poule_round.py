@@ -2,7 +2,7 @@ from dataclasses import dataclass, field
 
 import validation
 
-from entities import TournamentEntry
+from entities import TournamentEntry, Weapon
 from matches.poule_match import PouleMatch
 from poules.poule import Poule
 from poules.results.poule_round_results import PouleRoundResults
@@ -16,7 +16,7 @@ class PouleRound:
 
     A poule round distributes each entry into exactly one poule using snake seeding,
     and coordinates match access and result calculation across those poules.
-    
+
     Attributes
     ----------
     round_number : int
@@ -59,7 +59,7 @@ class PouleRound:
             if fewer than two entries are provided, if the entries do not share a tournament ID, 
             or if an entry ID or fencer ID occurs more than once.
         """
-        location = 'PouleRound'
+        location = self.__class__.__name__
 
         validation.validate_positive_int(self.stage_number, 'Stage number', location)
         validation.validate_positive_int(self.round_number, 'Round number', location)
@@ -621,10 +621,11 @@ class PouleRound:
             if `entries` is not a tuple, or if an item is not a `TournamentEntry`.
         ValueError
             If fewer than two entries are provided, 
-            if an entry's tournament ID differs from the first entry's tournament ID, 
+            if an entry's tournament ID differs from the first entry's tournament ID,
+            if an entry's weapon differs from the first entry's weapon, 
             or if an entry ID or fencer ID occurs more than once.
         """
-        class_name = 'PouleRound'
+        class_name = self.__class__.__name__
 
         # Validate location input
         if method_name is not None and not isinstance(method_name, str):
@@ -643,6 +644,8 @@ class PouleRound:
             raise ValueError(f'Entries must contain at least 2 entries in {location} - got {len(entries)}')
 
         # Validate each entry
+        tournament_id: int | None = None
+        weapon: Weapon | None = None
         seen_entry_ids: set[int] = set()
         seen_fencer_ids: set[int] = set()
 
@@ -650,13 +653,22 @@ class PouleRound:
             if not isinstance(entry, TournamentEntry):
                 raise TypeError(f'Entry at index {i} in {location} must be a TournamentEntry - got {type(entry).__name__}')
 
-            if i == 0:
+            if tournament_id is None:
                 tournament_id = entry.tournament_id
 
             if entry.tournament_id != tournament_id:
                 raise ValueError(
                     f'Entry {entry.id} at index {i} in {location} has tournament ID {entry.tournament_id}, '
                     f'which does not match the first entry\'s tournament ID {tournament_id}'
+                )
+
+            if weapon is None:
+                weapon = entry.weapon
+
+            if entry.weapon != weapon:
+                raise ValueError(
+                    f'Entry {entry.id} at index {i} in {location} has weapon {entry.weapon}, '
+                    f'which does not match the first entry\'s weapon {weapon}'
                 )
 
             if entry.id in seen_entry_ids:

@@ -4,7 +4,7 @@ import validation
 
 from de.de_bracket_role import DEBracketRole
 from de.de_matchup import DEMatchup
-from entities import TournamentEntry
+from entities import TournamentEntry, Weapon
 from matches.de_match import DEMatch
 from utils import is_power_of_two
 
@@ -58,14 +58,14 @@ class DERound:
             a matchup's identifiers do not agree with its position or this round, 
             the matchups do not share a tournament ID, or an entry appears more than once.
         """
-        location = 'DERound'
+        location = self.__class__.__name__
 
         validation.validate_positive_int(self.round_number, 'Round number', location)
         validation.validate_positive_int(self.stage_number, 'Stage number', location)
 
         if not isinstance(self.bracket_role, DEBracketRole):
             raise TypeError(f'Bracket role must be a DEBracketRole in {location} - got {type(self.bracket_role).__name__}')
-        
+
         self._validate_matchups(self.matchups)
 
 
@@ -251,7 +251,7 @@ class DERound:
             or match creation detects an invalid attribute type.
         ValueError
             If the entry belongs to another tournament, 
-            already appears in this round, 
+            uses a different weapon from an entry already in the round, already appears in this round, 
             either index is outside its valid range, the destination is occupied, 
             or the resulting entry pair cannot form a valid DE match.
         """
@@ -266,7 +266,6 @@ class DERound:
             )
 
         matchup = self.get_matchup_at(matchup_index)
-    
         matchup.add_entry(entry, entry_index)
 
 
@@ -385,26 +384,33 @@ class DERound:
         Raises
         ------
         TypeError
-            If ``method_name`` is neither a string nor ``None``, or if ``entry`` is not a ``TournamentEntry``.
+            If `method_name` is neither a string nor ``None``, or if `entry` is not a `TournamentEntry`.
         ValueError
-            If ``entry`` belongs to a different tournament.
+            If `entry` belongs to a different tournament, 
+            or if the round already contains entries and `entry` uses a different weapon.
         """
         if method_name is not None and not isinstance(method_name, str):
             raise TypeError(
-                f'method_name must be a string or None in DERound._validate_entry() - got {type(method_name).__name__}'
+                f'method_name must be a string or None in {self.__class__.__name__}._validate_entry()'
+                f' - got {type(method_name).__name__}'
             )
 
-        location = f'in DERound.{method_name}()' if method_name is not None else 'in DERound'
+        location = f'{self.__class__.__name__}' if method_name is None else f'{self.__class__.__name__}.{method_name}()'
 
         if not isinstance(entry, TournamentEntry):
             raise TypeError(
-                f'Entry must be a TournamentEntry {location} - got {type(entry).__name__}'
+                f'Entry must be a TournamentEntry in {location} - got {type(entry).__name__}'
             )
 
         if entry.tournament_id != self.tournament_id:
             raise ValueError(
-                f'Entry {entry.id} must have tournament ID {self.tournament_id} '
-                f'{location} - got {entry.tournament_id}'
+                f'Entry {entry.id} must have tournament ID {self.tournament_id} in {location} - got {entry.tournament_id}'
+            )
+
+        existing_entries = self.entries
+        if existing_entries and entry.weapon != existing_entries[0].weapon:
+            raise ValueError(
+                f'Entry {entry.id} must use {existing_entries[0].weapon.name} in {location} - got {entry.weapon.name}'
             )
 
     def _validate_matchups(self, matchups: tuple[DEMatchup, ...]) -> None:
@@ -419,58 +425,66 @@ class DERound:
         Raises
         ------
         TypeError
-            If ``matchups`` is not a tuple, an item is not a ``DEMatchup``,
-            or a matchup's stored match is neither a ``DEMatch`` nor ``None``.
+            If `matchups` is not a tuple, an item is not a `DEMatchup`, 
+            or a matchup's stored match is neither a `DEMatch` nor `'None'`.
         ValueError
-            If ``matchups`` is empty, its length is not a power of two, 
+            If `matchups` is empty, its length is not a power of two, 
             a matchup number does not agree with its tuple position, 
-            a matchup's round or stage number does not agree with this round,
-            the matchups do not share a tournament ID, 
+            a matchup's round or stage number does not agree with this round, 
+            the matchups do not share a tournament ID, the matchups do not share a weapon, 
             a matchup's bracket role differs from the round's bracket role, 
             or the same tournament entry ID appears more than once.
         """
+        class_name = self.__class__.__name__
+
         if not isinstance(matchups, tuple):
-            raise TypeError(f'Matchups must be a tuple in DERound - got {type(matchups).__name__}')
-        
+            raise TypeError(f'Matchups must be a tuple in {class_name} - got {type(matchups).__name__}')
+
         if not matchups:
-            raise ValueError('Matchups must contain at least one DEMatchup in DERound - got 0')
-        
+            raise ValueError(f'Matchups must contain at least one DEMatchup in {class_name} - got 0')
+
         if not is_power_of_two(len(matchups)):
-            raise ValueError(f'The number of matchups must be a power of two in DERound - got {len(matchups)}')
-        
+            raise ValueError(
+                f'The number of matchups must be a power of two in {class_name} - got {len(matchups)}'
+            )
+
+        tournament_id: int | None = None
+        weapon: Weapon | None = None
         seen_entry_ids: set[int] = set()
 
         for i, matchup in enumerate(matchups):
             if not isinstance(matchup, DEMatchup):
-                raise TypeError(f'Matchup at index {i} is not a DEMatchup in DERound - got {type(matchup).__name__}')
-            
-            if i == 0:
-                tournament_id = matchups[0].tournament_id
-            
+                raise TypeError(
+                    f'Matchup at index {i} is not a DEMatchup in {class_name} - got {type(matchup).__name__}'
+                )
+
             if matchup.matchup_number != i + 1:
                 raise ValueError(
                     f'Matchup at index {i}\'s matchup number {matchup.matchup_number}'
-                    f' does not agree with its matchup position {i + 1} in DERound'
+                    f' does not agree with its matchup position {i + 1} in {class_name}'
                 )
-            
+
             if matchup.round_number != self.round_number:
                 raise ValueError(
                     f'Matchup at index {i}\'s round number {matchup.round_number} '
-                    f'does not match the round\'s round number {self.round_number} in DERound'
+                    f'does not match the round\'s round number {self.round_number} in {class_name}'
                 )
 
             if matchup.stage_number != self.stage_number:
                 raise ValueError(
                     f'Matchup at index {i}\'s stage number {matchup.stage_number} '
-                    f'does not match the round\'s stage number {self.stage_number} in DERound'
+                    f'does not match the round\'s stage number {self.stage_number} in {class_name}'
                 )
-            
+
+            if tournament_id is None:
+                tournament_id = matchups[0].tournament_id
+
             if matchup.tournament_id != tournament_id:
                 raise ValueError(
-                    f'All matchups must have the same tournament ID: matchup 1 has tournament ID '
-                    f'{tournament_id} and matchup {i + 1} has tournament ID {matchup.tournament_id} in DERound'
+                    f'All matchups must have the same tournament ID: matchup 1 has tournament ID {tournament_id}'
+                    f' and matchup {i + 1} has tournament ID {matchup.tournament_id} in {class_name}'
                 )
-            
+
             if matchup.bracket_role != self.bracket_role:
                 raise ValueError(
                     f'Matchup at index {i} has bracket role {matchup.bracket_role.name}, '
@@ -482,15 +496,24 @@ class DERound:
                     f'Matchup at index {i}\'s match must either be a DEMatch or None '
                     f'in DERound - got {type(matchup.match).__name__}'
                 )
-            
+
             for entry in matchup.entries:
                 if entry is None:
                     continue
-                
+
                 if entry.id in seen_entry_ids:
                     raise ValueError(
                         f'Entry {entry.id} appears more than once in DERound for '
                         f'tournament {tournament_id}, stage {self.stage_number}, round {self.round_number}'
                     )
-                
+
+                if weapon is None:
+                    weapon = entry.weapon
+                elif entry.weapon != weapon:
+                    raise ValueError(
+                        f'All entries must share a weapon in {class_name} - '
+                        f'expected {weapon.name} but got {entry.weapon.name} '
+                        f'for entry {entry.id} in matchup {i + 1}'
+                    )
+
                 seen_entry_ids.add(entry.id)
