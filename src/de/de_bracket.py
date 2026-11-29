@@ -620,15 +620,15 @@ class DEBracket:
             Also raised if the designated third-place entry does not match the recorded semi-final loser.
         """
         self._validate_matchup_index(round_index, matchup_index, method_name='reset_match_result')
-        
+
         matchup = self.get_matchup(round_index, matchup_index)
 
-        self._validate_matchup_eligibility_to_undo(matchup, 'reset')
+        self.validate_matchup_eligibility_to_undo(matchup, 'reset')
 
         if self._is_final_matchup(matchup):
             matchup.reset_match()
             return
-        
+
         # Save the matchup's match info
         old_result = self._capture_match_result(matchup)
 
@@ -651,7 +651,7 @@ class DEBracket:
         except Exception:
             self._restore_match_result(matchup, *old_result)
             self._restore_matchup(next_matchup, *old_next_state)
-            
+ 
             if old_third_state is not None:
                 self._restore_matchup(self.third_place_matchup, *old_third_state)
 
@@ -950,7 +950,7 @@ class DEBracket:
         next_matchup = self._get_next_matchup(matchup)
 
         return not next_matchup.has_entry_at(matchup.next_matchup_entry_index)
-    
+
     def _is_semi_final_matchup(self, matchup: DEMatchup) -> bool:
         """
         Return whether the provided matchup is the semi-final.
@@ -991,7 +991,7 @@ class DEBracket:
         """
         if self._is_final_matchup(matchup):
             return None
-        
+
         return self.get_matchup(matchup.round_index + 1, matchup.next_matchup_index)
 
 
@@ -1619,7 +1619,7 @@ class DEBracket:
         
         matchup = self.get_matchup(round_index, matchup_index)
         
-        self._validate_matchup_eligibility_to_undo(matchup, 'replace')
+        self.validate_matchup_eligibility_to_undo(matchup, 'replace')
 
         if self._is_final_matchup(matchup):
             if method_name == 'replace_with_score':
@@ -1937,7 +1937,7 @@ class DEBracket:
                 f'Cannot record a result for {matchup.label} because the winner does not have an entry position to proceed to in the next round'
             )
 
-    def _validate_matchup_eligibility_to_undo(self, matchup: DEMatchup, action_name: str) -> None:
+    def validate_matchup_eligibility_to_undo(self, matchup: DEMatchup, action_name: str) -> None:
         """
         Check whether a recorded result can be reset or replaced.
 

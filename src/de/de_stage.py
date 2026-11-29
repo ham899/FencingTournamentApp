@@ -297,7 +297,7 @@ class DEStage(TournamentStage):
         """
         if not self.use_consolation_bracket or self.consolation_bracket is None:
             return self.main_bracket.get_ready_matchups()
-        
+
         return self.main_bracket.get_ready_matchups() + self.consolation_bracket.get_ready_matchups()
 
 
@@ -327,9 +327,10 @@ class DEStage(TournamentStage):
             rollback cannot restore the original state.
         """
         self._validate_quarter_final_undo(round_index, matchup_index)
-        
-        # Save the old matchup result
+
+        # Validate the edit before saving the current result for rollback
         matchup = self.main_bracket.get_matchup(round_index, matchup_index)
+        self.main_bracket.validate_matchup_eligibility_to_undo(matchup, 'reset')
         old_score1, old_score2, old_forfeited_index = self._capture_matchup_result(matchup)
 
         # Save the original consolation bracket state
@@ -337,7 +338,7 @@ class DEStage(TournamentStage):
 
         # Reset the main bracket match result
         self.main_bracket.reset_match_result(round_index, matchup_index)
-        
+
         # Try to update the consolation bracket
         try:
             self._refresh_consolation_bracket_after_quarter_final_matchup_change(round_index, matchup_index)
@@ -352,7 +353,7 @@ class DEStage(TournamentStage):
 
             finally:
                 self.consolation_bracket = old_consolation_bracket
-            
+
             raise
 
     def reset_third_place_match_result(self) -> None:
@@ -485,8 +486,9 @@ class DEStage(TournamentStage):
         """
         self._validate_quarter_final_undo(round_index, matchup_index)
 
-        # Save the original main bracket matchup's state
+        # Validate the edit before saving the current result for rollback
         matchup = self.main_bracket.get_matchup(round_index, matchup_index)
+        self.main_bracket.validate_matchup_eligibility_to_undo(matchup, 'replace')
         old_score1, old_score2, old_forfeited_index = self._capture_matchup_result(matchup)
 
         # Save the original consolation bracket state
@@ -581,8 +583,9 @@ class DEStage(TournamentStage):
         """
         self._validate_quarter_final_undo(round_index, matchup_index)
 
-        # Save the original main bracket matchup's state
+        # Validate the edit before saving the current result for rollback
         matchup = self.main_bracket.get_matchup(round_index, matchup_index)
+        self.main_bracket.validate_matchup_eligibility_to_undo(matchup, 'replace')
         old_score1, old_score2, old_forfeited_index = self._capture_matchup_result(matchup)
 
         # Save the original consolation bracket's state
