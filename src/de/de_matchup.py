@@ -148,20 +148,20 @@ class DEMatchup:
     @property
     def weapon(self) -> Weapon:
         """
-        Return the weapon shared by the entries in the matchup's DE match.
+        Return the matchup's weapon as soon as either entry is present.
+
+        This includes first-round byes and matchups awaiting a second entry.
 
         Raises
         ------
         RuntimeError
-            If the matchup has no DE match. 
-            This includes a first-round bye and a matchup awaiting one or both entries.
+            If neither entry is present.
         """
-        if not self.has_match():
-            raise RuntimeError(
-                'Cannot infer a weapon type yet as no match is currently present in this matchup'
-            )
+        entry = self.entry1 if self.entry1 is not None else self.entry2
+        if entry is None:
+            raise RuntimeError('Cannot determine the matchup weapon without an entry')
 
-        return self.match.weapon
+        return entry.weapon
 
     @property
     def entries(self) -> tuple[TournamentEntry | None, TournamentEntry | None]:
